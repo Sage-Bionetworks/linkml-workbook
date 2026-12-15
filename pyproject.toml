@@ -29,6 +29,10 @@ dependencies = [
   "pyyaml>=6.0.2",
 ]
 
+[project.urls]
+Repository = "https://github.com/Sage-Bionetworks/linkml-workbook"
+Issues = "https://github.com/Sage-Bionetworks/linkml-workbook/issues"
+
 [project.scripts]
 gen-workbook = "linkml_workbook.generator:cli"
 workbook-convert = "linkml_workbook.converter:cli"

@@ -13,11 +13,11 @@ The tool has two commands:
 
 ## Installing
 
-Both commands need [uv](https://docs.astral.sh/uv/getting-started/installation/). With this
-repository checked out beside your LinkML project, open a terminal in the project's root and run:
+Both commands need [uv](https://docs.astral.sh/uv/getting-started/installation/). Open a terminal in
+the root of your LinkML project and run:
 
 ```bash
-uv add --dev --editable ../linkml-workbook
+uv add --dev "linkml-workbook @ git+https://github.com/Sage-Bionetworks/linkml-workbook@v0.1.0"
 ```
 
 ## Generating a workbook
