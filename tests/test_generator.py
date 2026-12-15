@@ -19,7 +19,7 @@ def _generate(schema_path, tmp_path, *args):
 
 
 def _dropdowns(workbook, title, header_row=1):
-    """Return the (values, whether others are rejected) of each dropdown, by heading."""
+    """Return the (values, what Excel does about others) of each dropdown, by heading."""
     sheet = workbook[title]
     found = {}
     for validation in sheet.data_validations.dataValidation:
@@ -27,7 +27,10 @@ def _dropdowns(workbook, title, header_row=1):
         assert str(validation.sqref) == f"{letter}{header_row + 1}:{letter}1048576"
         ((source, cells),) = DefinedName("_", attr_text=validation.formula1).destinations
         values = [cell.value for (cell,) in workbook[source][cells]]
-        found[sheet[f"{letter}{header_row}"].value] = (values, validation.showErrorMessage)
+        found[sheet[f"{letter}{header_row}"].value] = (
+            values,
+            validation.errorStyle if validation.showErrorMessage else None,
+        )
     return found
 
 
@@ -50,12 +53,16 @@ def test_headings(schema_path, tmp_path):
         assert sheet.column_dimensions[cell.column_letter].width > len(cell.value)
 
 
-def test_dropdowns(schema_path, tmp_path):
-    """Each enum column offers every title and rejects others unless it can hold several values."""
+@pytest.mark.parametrize(("args", "reaction"), [([], "warning"), (["--strict"], "stop")])
+def test_dropdowns(schema_path, tmp_path, args, reaction):
+    """Each enum column offers every title and objects to others unless it can hold several."""
     values = ["Danio rerio", "Homo sapiens", 'Other, such as "unknown"', "untitled"]
-    workbook = _generate(schema_path, tmp_path)
-    assert _dropdowns(workbook, "Sample") == {"Species": (values, True), "Hosts": (values, False)}
-    assert _dropdowns(workbook, "Donor") == {"species": (values, True)}
+    workbook = _generate(schema_path, tmp_path, *args)
+    assert _dropdowns(workbook, "Sample") == {
+        "Species": (values, reaction),
+        "Hosts": (values, None),
+    }
+    assert _dropdowns(workbook, "Donor") == {"species": (values, reaction)}
 
 
 def test_long_enum(write_model, model, tmp_path):

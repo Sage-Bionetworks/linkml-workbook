@@ -5,6 +5,9 @@ offline, and convert what they send back to data that fits the model.
 
 Inspired by LinkML's gen-excel.
 
+>[!WARNING]
+>This tool is **still in early development** at Sage Bionetworks. Bug reports and questions are welcome in the [issue tracker](https://github.com/Sage-Bionetworks/linkml-workbook/issues).
+
 ## Setup
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then get a copy of this
@@ -26,6 +29,9 @@ uv run gen-workbook /path/to/model.yaml --class Sample --output samples.xlsx
 
 The workbook has a sheet to fill in, with dropdowns for enums and colored headings on required
 fields, and a guide that describes each field. Leave out `--class` to get a sheet for every class.
+
+If someone types a value that isn't in a dropdown, Excel warns them but lets them keep it. Add
+`--strict` to make Excel reject it instead.
 
 ## Converting a filled-in workbook
 

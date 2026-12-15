@@ -33,6 +33,7 @@ def build_workbook(
     *,
     header_row: int = 1,
     guide_title: str = "Field guide",
+    strict: bool = False,
 ) -> Workbook:
     """Return a workbook with a field guide and one worksheet to fill in per class.
 
@@ -40,6 +41,7 @@ def build_workbook(
     :param sheets: The title of the worksheet for each class, by class name.
     :param header_row: Number of the row that holds the headings. Rows above it are left empty.
     :param guide_title: Title of the worksheet that describes the fields.
+    :param strict: Whether a dropdown rejects a value that is not on its list, rather than warning.
     """
     workbook = Workbook()
     workbook.remove(workbook.active)
@@ -52,7 +54,7 @@ def build_workbook(
             if slot.range in schema.all_enums():
                 cells = (sheet, get_column_letter(number), slot)
                 columns.setdefault(slot.range, []).append(cells)
-    _add_dropdowns(workbook, schema, columns, header_row)
+    _add_dropdowns(workbook, schema, columns, header_row, strict)
     _add_guide(workbook, schema, sheets, guide_title)
     return workbook
 
@@ -75,6 +77,7 @@ def _add_dropdowns(
     schema: SchemaView,
     columns: Mapping[str, list[tuple[Worksheet, str, SlotDefinition]]],
     header_row: int,
+    strict: bool,
 ) -> None:
     """Add a dropdown to each enum column, reading its values from a hidden worksheet.
 
@@ -96,11 +99,12 @@ def _add_dropdowns(
         letter = get_column_letter(number)
         source = f"{quote_sheetname(lists.title)}!${letter}$2:${letter}${len(labels) + 1}"
         for sheet, target_letter, slot in targets:
-            # Excel checks a cell as a whole, so it would reject several values in one
+            # Excel checks a cell as a whole, so it would object to several values in one
             validation = DataValidation(
                 type="list",
                 formula1=source,
                 allow_blank=True,
+                errorStyle="stop" if strict else "warning",
                 showErrorMessage=not slot.multivalued,
             )
             validation.add(f"{target_letter}{header_row + 1}:{target_letter}{LAST_ROW}")
@@ -152,6 +156,12 @@ def _add_guide(
     "abstract or a mixin.",
 )
 @click.option(
+    "--strict",
+    is_flag=True,
+    help="Make dropdowns reject values that are not on their list. By default Excel warns and lets "
+    "people keep them.",
+)
+@click.option(
     "--output",
     "-o",
     required=True,
@@ -159,7 +169,7 @@ def _add_guide(
     help="File to write",
 )
 @click.version_option(package_name="linkml-workbook")
-def cli(schema: str, class_names: tuple[str, ...], output: Path) -> None:
+def cli(schema: str, class_names: tuple[str, ...], strict: bool, output: Path) -> None:
     """Generate an Excel workbook to fill in from a LinkML SCHEMA."""
     view = SchemaView(schema)
     classes = view.all_classes()
@@ -170,7 +180,7 @@ def cli(schema: str, class_names: tuple[str, ...], output: Path) -> None:
     if not chosen:
         raise click.ClickException(f"{schema} has no classes to make a worksheet for.")
     try:
-        workbook = build_workbook(view, {name: sheet_title(name) for name in chosen})
+        workbook = build_workbook(view, {name: sheet_title(name) for name in chosen}, strict=strict)
     except ValueError as e:
         raise click.ClickException(str(e)) from e
     output.parent.mkdir(parents=True, exist_ok=True)
