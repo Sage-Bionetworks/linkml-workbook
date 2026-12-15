@@ -5,19 +5,23 @@ offline, and convert what they send back to data that fits the model.
 
 Inspired by LinkML's gen-excel.
 
-## Installing
+## Setup
 
-With [uv](https://docs.astral.sh/uv/getting-started/installation/) installed, open a terminal in the
-root of your LinkML project and run:
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then get a copy of this
+repository:
 
 ```bash
-uv add --dev "linkml-workbook @ git+https://github.com/Sage-Bionetworks/linkml-workbook@v0.1.0"
+git clone git@github.com:Sage-Bionetworks/linkml-workbook.git
+cd linkml-workbook
 ```
+
+Run the commands below from that folder, with the path to your model. The project the model comes
+from doesn't need any changes.
 
 ## Making a workbook
 
 ```bash
-uv run gen-workbook model.yaml --class Sample --output samples.xlsx
+uv run gen-workbook /path/to/model.yaml --class Sample --output samples.xlsx
 ```
 
 The workbook has a sheet to fill in, with dropdowns for enums and colored headings on required
@@ -26,7 +30,7 @@ fields, and a guide that describes each field. Leave out `--class` to get a shee
 ## Converting a filled-in workbook
 
 ```bash
-uv run workbook-convert model.yaml returned.xlsx --class Sample --output samples.yaml
+uv run workbook-convert /path/to/model.yaml returned.xlsx --class Sample --output samples.yaml
 ```
 
 This checks every row against the model and writes YAML, or JSON if the output name ends in `.json`.
