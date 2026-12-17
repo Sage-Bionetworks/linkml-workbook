@@ -76,4 +76,5 @@ def sheet_title(class_name: str) -> str:
     """
     if len(class_name) <= 31:
         return class_name
-    return f"{class_name[:24]}_{hashlib.sha1(class_name.encode()).hexdigest()[:6]}"
+    digest = hashlib.sha1(class_name.encode(), usedforsecurity=False).hexdigest()
+    return f"{class_name[:24]}_{digest[:6]}"
