@@ -45,6 +45,7 @@ include = ["src", "tests", "README.md"]
 
 [dependency-groups]
 dev = [
+  "bandit>=1.9",
   "pytest>=8",
   "ruff>=0.6",
 ]
