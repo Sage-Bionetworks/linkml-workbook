@@ -1,5 +1,6 @@
 """Convert a filled-in workbook back to data that uses the model's own names."""
 
+import copy
 import datetime
 import json
 import re
@@ -7,6 +8,7 @@ import warnings
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from zipfile import BadZipFile
 
 import click
 import yaml
@@ -14,11 +16,13 @@ from linkml.validator import Validator
 from linkml.validator.loaders.passthrough_loader import PassthroughLoader
 from linkml.validator.plugins import JsonschemaValidationPlugin
 from linkml.validator.report import ValidationResult
-from linkml_runtime.utils.formatutils import underscore
+from linkml_runtime.linkml_model import SchemaDefinition
+from linkml_runtime.utils.formatutils import camelcase, underscore
 from linkml_runtime.utils.list_utils import get_list_config
 from linkml_runtime.utils.schemaview import SchemaView
 from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
+from openpyxl.utils.exceptions import InvalidFileException
 
 from linkml_workbook.labels import LabelIndex, sheet_title
 
@@ -121,11 +125,18 @@ def read_rows(
     :param sheet: Title of the worksheet, if it is not the one ``gen-workbook`` gives the class.
     :param header_row: Number of the row that holds the headings.
     """
-    title = sheet or sheet_title(class_name)
+    title = sheet or sheet_title(class_name, schema.all_classes())
     with warnings.catch_warnings():
         # openpyxl cannot keep the form in which Excel saves dropdowns, which reading does not need
         warnings.filterwarnings("ignore", message="Data Validation extension is not supported")
-        book = load_workbook(workbook, data_only=True)
+        try:
+            book = load_workbook(workbook, data_only=True)
+        except (InvalidFileException, BadZipFile, KeyError) as e:
+            # a password turns an .xlsx file into another format, and other zip files lack its parts
+            raise ValueError(
+                f"{workbook} could not be read. Open it in Excel and save it as an .xlsx workbook "
+                "without a password."
+            ) from e
     if title not in book.sheetnames:
         raise ValueError(
             f"{workbook} has no worksheet named '{title}'. It has: {', '.join(book.sheetnames)}"
@@ -149,6 +160,22 @@ def read_rows(
         }
         if instance:
             yield number, instance
+
+
+def _validation_target(schema: SchemaView, class_name: str) -> tuple[SchemaDefinition, str]:
+    """Return a model and the name in it of the class to validate against.
+
+    LinkML's validator merges classes whose names are the same in CamelCase, such as "my class" and
+    "MyClass", so such a class is validated under another name.
+    """
+    names = [camelcase(name) for name in schema.all_classes()]
+    if names.count(camelcase(class_name)) == 1:
+        return schema.schema, class_name
+    model = copy.deepcopy(schema.schema)
+    target = copy.deepcopy(schema.get_class(class_name))
+    target.name = f"{class_name} worksheet row"
+    model.classes[target.name] = target
+    return model, target.name
 
 
 def _describe(result: ValidationResult) -> str:
@@ -208,9 +235,10 @@ def cli(
     instances = [instance for _, instance in rows]
 
     if validate:
-        validator = Validator(schema, [JsonschemaValidationPlugin(closed=True)])
+        model, target = _validation_target(view, class_name)
+        validator = Validator(model, [JsonschemaValidationPlugin(closed=True)])
         loader = PassthroughLoader(iter(instances))
-        results = list(validator.iter_results_from_source(loader, class_name))
+        results = list(validator.iter_results_from_source(loader, target))
         for result in results:
             click.echo(f"row {rows[result.instance_index][0]}: {_describe(result)}", err=True)
         if results:
@@ -221,6 +249,7 @@ def cli(
     else:
         text = yaml.safe_dump(instances, sort_keys=False, allow_unicode=True)
     if output:
+        output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(text, encoding="utf-8")
         click.echo(f"Wrote {len(instances)} row(s) to {output}", err=True)
     else:

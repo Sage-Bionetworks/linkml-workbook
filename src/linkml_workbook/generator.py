@@ -13,7 +13,7 @@ from openpyxl.utils import get_column_letter, quote_sheetname
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.worksheet import Worksheet
 
-from linkml_workbook.labels import label_of, labels_of, sheet_title
+from linkml_workbook.labels import GUIDE_TITLE, LISTS_TITLE, label_of, labels_of, sheet_title
 
 REQUIRED_FILL = PatternFill("solid", fgColor="FFE699")
 BOLD = Font(name="Calibri", size=11, bold=True)
@@ -32,7 +32,7 @@ def build_workbook(
     sheets: Mapping[str, str],
     *,
     header_row: int = 1,
-    guide_title: str = "Field guide",
+    guide_title: str = GUIDE_TITLE,
     strict: bool = False,
 ) -> Workbook:
     """Return a workbook with a field guide and one worksheet to fill in per class.
@@ -43,6 +43,11 @@ def build_workbook(
     :param guide_title: Title of the worksheet that describes the fields.
     :param strict: Whether a dropdown rejects a value that is not on its list, rather than warning.
     """
+    titles = [guide_title, LISTS_TITLE, *sheets.values()]
+    if len({title.casefold() for title in titles}) < len(titles):
+        raise ValueError(
+            f"Worksheet titles must differ in more than capitalization: {', '.join(titles)}"
+        )
     workbook = Workbook()
     workbook.remove(workbook.active)
     columns: dict[str, list[tuple[Worksheet, str, SlotDefinition]]] = {}
@@ -88,7 +93,7 @@ def _add_dropdowns(
     """
     if not columns:
         return
-    lists = workbook.create_sheet("_enums")
+    lists = workbook.create_sheet(LISTS_TITLE)
     lists.sheet_state = "hidden"
     for number, (enum_name, targets) in enumerate(columns.items(), start=1):
         labels = labels_of(enum_name, schema.get_enum(enum_name).permissible_values.values())
@@ -179,8 +184,9 @@ def cli(schema: str, class_names: tuple[str, ...], strict: bool, output: Path) -
     chosen = class_names or [n for n, c in classes.items() if not c.abstract and not c.mixin]
     if not chosen:
         raise click.ClickException(f"{schema} has no classes to make a worksheet for.")
+    sheets = {name: sheet_title(name, classes) for name in chosen}
     try:
-        workbook = build_workbook(view, {name: sheet_title(name) for name in chosen}, strict=strict)
+        workbook = build_workbook(view, sheets, strict=strict)
     except ValueError as e:
         raise click.ClickException(str(e)) from e
     output.parent.mkdir(parents=True, exist_ok=True)
