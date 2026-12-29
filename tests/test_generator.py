@@ -119,6 +119,14 @@ def test_layout(schema_path):
     assert set(_dropdowns(workbook, "Manifest", header_row=6)) == {"Species", "Hosts"}
 
 
+@pytest.mark.parametrize("title", ["donor", "dictionary", "_Enums"])
+def test_repeated_sheet_titles(schema_path, title):
+    """Excel would rename one of two worksheets whose titles differ only in capitalization."""
+    sheets = {"Sample": title, "Donor": "Donor"}
+    with pytest.raises(ValueError, match="must differ in more than capitalization"):
+        build_workbook(SchemaView(schema_path), sheets, guide_title="Dictionary")
+
+
 @pytest.mark.parametrize(
     ("titles", "ambiguous"),
     [

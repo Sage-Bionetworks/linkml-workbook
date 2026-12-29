@@ -2,6 +2,7 @@
 
 import datetime
 import json
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ from openpyxl import load_workbook
 
 from linkml_workbook import build_workbook, read_rows
 from linkml_workbook.converter import cli
+from linkml_workbook.generator import cli as generate
 from linkml_workbook.labels import sheet_title
 
 
@@ -120,7 +122,7 @@ def test_output(schema_path, tmp_path, suffix, parse):
     workbook = _fill_in(
         schema_path, {2: {"Sample ID": "a", "Species": "Danio rerio"}, 3: {"Sample ID": "µ"}}
     )
-    output = tmp_path / f"out{suffix}"
+    output = tmp_path / "new folder" / f"out{suffix}"
     result = CliRunner().invoke(cli, [schema_path, workbook, "-C", "Sample", "-o", str(output)])
     assert result.exit_code == 0, result.output
     expected = [{"sample_id": "a", "species": "danio_rerio"}, {"sample_id": "µ"}]
@@ -164,16 +166,75 @@ def test_layout(schema_path):
     assert yaml.safe_load(result.output) == [{"sample_id": "a"}]
 
 
-def test_long_class_name(write_model, model):
-    """A class whose name is too long for a worksheet title is found again."""
-    name = "ASampleClassWithAnExtremelyLongName"
+@pytest.mark.parametrize("only_this_class", [True, False])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "ASampleClassWithAnExtremelyLongName",
+        "donor",
+        "THING",
+        "Field guide",
+        "field Guide",
+        "_enums",
+    ],
+)
+def test_unusable_class_name(write_model, model, tmp_path, name, only_this_class):
+    """A class whose name cannot be a worksheet title is found again, whatever else is generated."""
     model["classes"][name] = model["classes"].pop("Sample")
     schema_path = write_model(model)
-    workbook = build_workbook(SchemaView(schema_path), {name: sheet_title(name)})
-    workbook[sheet_title(name)]["A2"] = "a"
-    path = Path(schema_path).with_name("filled.xlsx")
+    path = tmp_path / "filled.xlsx"
+    args = [schema_path, "-o", str(path), *(["-C", name] if only_this_class else [])]
+    result = CliRunner().invoke(generate, args)
+    assert result.exit_code == 0, result.output
+
+    workbook = load_workbook(path)
+    title = sheet_title(name, model["classes"])
+    assert title in workbook.sheetnames
+    assert len({t.casefold() for t in workbook.sheetnames}) == len(workbook.sheetnames)
+    workbook[title]["A2"] = "a"
     workbook.save(path)
-    assert list(read_rows(path, SchemaView(schema_path), name)) == [(2, {"sample_id": "a"})]
+    result = CliRunner().invoke(cli, [schema_path, str(path), "-C", name])
+    assert result.exit_code == 0, result.output
+    assert yaml.safe_load(result.output) == [{"sample_id": "a"}]
+
+
+@pytest.mark.parametrize("other", ["sample", "SAMPLE"])
+def test_similar_class_names(write_model, model, tmp_path, other):
+    """A row is checked against its own class, not one whose name is spelled almost the same."""
+    model["classes"][other] = {"attributes": {"note": {"required": True}}}
+    schema_path = write_model(model)
+    title = sheet_title("Sample", model["classes"])
+    workbook = _fill_in(schema_path, {2: {"Sample ID": "a"}, 3: {"Cell Count": 0}}, title=title)
+    result = CliRunner().invoke(cli, [schema_path, workbook, "-C", "Sample"])
+    assert sorted(result.output.splitlines()) == [
+        "Error: 2 problem(s) found, so nothing was written.",
+        "row 3: 'sample_id' is a required property in /",
+        "row 3: 0 is less than the minimum of 1 in /count",
+    ]
+
+
+def _write_zip(path: Path) -> None:
+    """Write a zip file that is not a workbook."""
+    with zipfile.ZipFile(path, "w") as file:
+        file.writestr("notes.txt", "hello")
+
+
+@pytest.mark.parametrize(
+    ("name", "write"),
+    [
+        ("old.xls", lambda path: path.write_bytes(b"")),
+        ("data.csv", lambda path: path.write_text("Sample ID")),
+        ("renamed.xlsx", lambda path: path.write_text("Sample ID")),
+        ("other.xlsx", _write_zip),
+    ],
+)
+def test_not_a_workbook(schema_path, tmp_path, name, write):
+    """A file in another format is reported with what to do about it."""
+    path = tmp_path / name
+    write(path)
+    result = CliRunner().invoke(cli, [schema_path, str(path), "-C", "Sample"])
+    assert result.exit_code == 1
+    assert f"Error: {path} could not be read. Open it in Excel and save it" in result.output
 
 
 @pytest.mark.parametrize(

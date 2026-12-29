@@ -14,7 +14,7 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then get 
 repository:
 
 ```bash
-git clone git@github.com:Sage-Bionetworks/linkml-workbook.git
+git clone https://github.com/Sage-Bionetworks/linkml-workbook.git
 cd linkml-workbook
 ```
 

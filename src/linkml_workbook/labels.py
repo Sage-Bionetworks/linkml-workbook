@@ -8,6 +8,9 @@ from linkml_runtime.linkml_model import PermissibleValue, SlotDefinition
 
 Element = SlotDefinition | PermissibleValue
 
+GUIDE_TITLE = "Field guide"
+LISTS_TITLE = "_enums"
+
 
 def name_of(element: Element) -> str:
     """Return the name of a slot or the text of a permissible value."""
@@ -66,15 +69,25 @@ class LabelIndex:
         return self._exact.get(label, self._folded.get(label.casefold(), label))
 
 
-def sheet_title(class_name: str) -> str:
-    """Return the worksheet title for a class, within the 31 characters Excel allows.
+def sheet_title(class_name: str, class_names: Iterable[str]) -> str:
+    """Return the worksheet title for a class, which is its name unless Excel would not allow that.
 
-    >>> sheet_title("Sample")
+    Excel allows 31 characters and ignores capitalization when it compares titles. The title depends
+    only on the model, so a workbook made for some of its classes is read back the same way.
+
+    :param class_name: Name of the class.
+    :param class_names: Names of all classes in the model.
+
+    >>> sheet_title("Sample", ["Sample", "Donor"])
     'Sample'
-    >>> len(sheet_title("ASampleClassWithAnExtremelyLongName"))
+    >>> sheet_title("Sample", ["Sample", "sample"])
+    'Sample_58fabf'
+    >>> len(sheet_title("ASampleClassWithAnExtremelyLongName", []))
     31
     """
-    if len(class_name) <= 31:
+    others = [name for name in class_names if name != class_name]
+    taken = {title.casefold() for title in (GUIDE_TITLE, LISTS_TITLE, *others)}
+    if len(class_name) <= 31 and class_name.casefold() not in taken:
         return class_name
     digest = hashlib.sha1(class_name.encode(), usedforsecurity=False).hexdigest()
     return f"{class_name[:24]}_{digest[:6]}"
